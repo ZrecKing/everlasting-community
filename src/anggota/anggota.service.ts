@@ -1,89 +1,70 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { PrismaService } from '../prisma/prisma.service';
 import { CreateAnggotaDto } from './dto/create-anggota.dto';
 import { UpdateAnggotaDto } from './dto/update-anggota.dto';
-import { Anggota, StatusAnggota } from './entities/anggota.entity';
 
 @Injectable()
 export class AnggotaService {
-  // Penyimpanan sementara di memori (hilang saat server restart)
-  private anggota: Anggota[] = [
-    this.buat(1, 'Akira', '600101778', 5260, 466, 'Aktif', '2024-03-10'),
-    this.buat(2, 'Rinoa', '879467156', 1990, 440, 'Aktif', '2024-05-21'),
-    this.buat(3, 'Kaizen', '881261443', 3100, 438, 'Aktif', '2024-06-02'),
-    this.buat(4, 'Sakura', '283532046', 3090, 210, 'Jarang Aktif', '2024-08-15'),
-    this.buat(5, 'Dren', '787971954', 940, 35, 'Nonaktif', '2025-01-09'),
-  ];
-  private idBerikutnya = 6;
+  // Penyimpanan sekarang di PostgreSQL lewat Prisma (bukan array lagi)
+  constructor(private readonly prisma: PrismaService) {}
 
-  private buat(
-    id: number,
-    nama: string,
-    trainerId: string,
-    totalFans: number,
-    monthlyGain: number,
-    status: StatusAnggota,
-    tanggalBergabung: string,
-  ): Anggota {
-    return {
-      id,
-      nama,
-      trainerId,
-      totalFans,
-      monthlyGain,
-      status,
-      tanggalBergabung,
-      aktifDiClub: status !== 'Nonaktif',
-    };
-  }
-
-  private pastikanTrainerIdUnik(trainerId: string, kecualiId?: number) {
-    const dobel = this.anggota.find(
-      (a) => a.trainerId === trainerId && a.id !== kecualiId,
-    );
-    if (dobel) {
+  private async pastikanTrainerIdUnik(trainerId: string, kecualiId?: number) {
+    const dobel = await this.prisma.anggota.findUnique({ where: { trainerId } });
+    if (dobel && dobel.id !== kecualiId) {
       throw new ConflictException(
         `Trainer ID ${trainerId} sudah terdaftar atas nama ${dobel.nama}`,
       );
     }
   }
 
-  create(dto: CreateAnggotaDto): Anggota {
-    this.pastikanTrainerIdUnik(dto.trainerId);
-    const baru = this.buat(
-      this.idBerikutnya++,
-      dto.nama.trim(),
-      dto.trainerId,
-      dto.totalFans,
-      dto.monthlyGain ?? 0,
-      dto.status ?? 'Aktif',
-      dto.tanggalBergabung ?? new Date().toISOString().slice(0, 10),
-    );
-    this.anggota.unshift(baru);
-    return baru;
+  async create(dto: CreateAnggotaDto) {
+    await this.pastikanTrainerIdUnik(dto.trainerId);
+    const status = dto.status ?? 'Aktif';
+    return this.prisma.anggota.create({
+      data: {
+        nama: dto.nama.trim(),
+        trainerId: dto.trainerId,
+        totalFans: dto.totalFans,
+        monthlyGain: dto.monthlyGain ?? 0,
+        status,
+        tanggalBergabung:
+          dto.tanggalBergabung ?? new Date().toISOString().slice(0, 10),
+        aktifDiClub: status !== 'Nonaktif',
+      },
+    });
   }
 
-  findAll(): Anggota[] {
-    return this.anggota;
+  findAll() {
+    // Anggota terbaru tampil paling atas
+    return this.prisma.anggota.findMany({ orderBy: { id: 'desc' } });
   }
 
-  findOne(id: number): Anggota {
-    const a = this.anggota.find((x) => x.id === id);
+  async findOne(id: number) {
+    const a = await this.prisma.anggota.findUnique({ where: { id } });
     if (!a) throw new NotFoundException(`Anggota dengan id ${id} tidak ditemukan`);
     return a;
   }
 
-  update(id: number, dto: UpdateAnggotaDto): Anggota {
-    const a = this.findOne(id);
-    if (dto.trainerId !== undefined) this.pastikanTrainerIdUnik(dto.trainerId, id);
-    Object.assign(a, dto);
-    if (dto.nama !== undefined) a.nama = dto.nama.trim();
-    a.aktifDiClub = a.status !== 'Nonaktif';
-    return a;
+  async update(id: number, dto: UpdateAnggotaDto) {
+    await this.findOne(id); // lempar 404 kalau id tidak ada
+    if (dto.trainerId !== undefined) {
+      await this.pastikanTrainerIdUnik(dto.trainerId, id);
+    }
+    return this.prisma.anggota.update({
+      where: { id },
+      data: {
+        ...dto,
+        nama: dto.nama !== undefined ? dto.nama.trim() : undefined,
+        // aktifDiClub diturunkan dari status, hanya dihitung ulang bila status diubah
+        aktifDiClub:
+          dto.status !== undefined ? dto.status !== 'Nonaktif' : undefined,
+      },
+    });
   }
 
-  remove(id: number): { message: string; data: Anggota } {
-    const a = this.findOne(id);
-    this.anggota = this.anggota.filter((x) => x.id !== id);
+  async remove(id: number) {
+    const a = await this.findOne(id);
+    await this.prisma.anggota.delete({ where: { id } });
     return { message: `Anggota ${a.nama} berhasil dihapus`, data: a };
   }
 }

@@ -1,0 +1,21 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Anggota {
+  id               Int     @id @default(autoincrement())
+  nama             String  @db.VarChar(30)
+  trainerId        String  @unique @db.VarChar(12)
+  totalFans        Int
+  monthlyGain      Int     @default(0)
+  status           String  @default("Aktif")
+  tanggalBergabung String  @db.VarChar(10)
+  aktifDiClub      Boolean @default(true)
+
+  @@map("anggota")
+}
