@@ -20,7 +20,7 @@ Content-Type: application/json
 }
 
 ### PATCH / UPDATE
-PATCH {{everlastLink}}/anggota/6
+PATCH {{everlastLink}}/anggota/1
 Content-Type: application/json
 
 {
@@ -29,7 +29,7 @@ Content-Type: application/json
 }
 
 ### DELETE
-DELETE {{everlastLink}}/anggota/6
+DELETE {{everlastLink}}/anggota/1
 
 ### 404 NotFoundException
 GET {{everlastLink}}/anggota/999
@@ -39,7 +39,7 @@ POST {{everlastLink}}/anggota
 Content-Type: application/json
 
 {
-  "nama": "Kembar",
+  "nama": "ZrecKing",
   "trainerId": "600101778",
   "totalFans": 100
 }
